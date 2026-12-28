@@ -43,7 +43,9 @@ svg{display:block;width:100%}
 #net i{border-radius:2px;background:var(--c,#6b675a)}
 #face{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;background:var(--dark);padding:10px;border-radius:18px;width:min(100%,290px);margin:0 auto}
 #face button{aspect-ratio:1;border:0;border-radius:10px;padding:0;background:var(--c,#6b675a);color:#14120a;font-size:28px;font-weight:800}
-#face button:disabled{opacity:1}
+#face [data-mid]{border:4px solid var(--dark);outline:3px solid var(--c)}
+#mid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;max-width:380px;margin:0 auto}
+#mid button{aspect-ratio:1;min-height:0;padding:0;border:4px solid var(--dark);background:var(--c);color:#14120a;font-weight:700;font-size:15px}
 #face .bad{box-shadow:inset 0 0 0 5px var(--dark),inset 0 0 0 8px #fff}
 #top{display:flex;align-items:center;justify-content:center;gap:8px;margin:0 auto 8px;font-weight:500}
 #top i{width:44px;height:16px;border-radius:5px;border:2px solid var(--dark);background:var(--c)}
@@ -72,7 +74,7 @@ svg{display:block;width:100%}
   </div>
 
   <div id="edit" hidden>
-    <h1>Закрасьте как у вас</h1>
+    <h1 id="head">Закрасьте как у вас</h1>
     <div class="two">
       <div>
         <p id="hold"></p>
@@ -80,18 +82,19 @@ svg{display:block;width:100%}
       </div>
       <div>
         <p id="top"></p>
+        <div id="mid" role="group" aria-label="Центры сторон"></div>
         <div id="face" role="group" aria-label="Наклейки стороны"></div>
         <div id="pal" role="group" aria-label="Цвет"></div>
       </div>
     </div>
     <p id="msg" role="status"></p>
-    <div class="row"><button id="go" class="main">Следующая сторона</button><button id="undo">Отменить</button><button id="clear">Очистить</button><button id="close">Закрыть</button></div>
+    <div class="row"><button id="go" class="main">Следующая сторона</button><button id="undo">Отменить</button><button id="mids">Цвета центров</button><button id="clear">Очистить</button><button id="close">Закрыть</button></div>
   </div>
 </section>
 
 <section id="scheme">
   <h2 id="count">Вся схема</h2>
-  <p id="how">Держите кубик белым центром вверх, зелёным к себе, и не переворачивайте его до конца сборки. Нажмите на рисунок, чтобы перейти к шагу.</p>
+  <p id="how"></p>
   <ol id="cards"></ol>
 </section>
 
@@ -101,14 +104,21 @@ svg{display:block;width:100%}
 const C = Cube, $ = id => document.getElementById(id), KEY = 'rubik-scheme';
 const HEX = { U: '#ffffff', R: '#e0202b', F: '#12a150', D: '#ffe11a', L: '#ff8413', B: '#1763e0', '.': '#6b675a' };
 const NAME = { U: 'белый', R: 'красный', F: 'зелёный', D: 'жёлтый', L: 'оранжевый', B: 'синий' };
+const WITH = { U: 'белым', R: 'красным', F: 'зелёным', D: 'жёлтым', L: 'оранжевым', B: 'синим' };
+// Буква в позиции кубика означает сторону. Раскладка говорит, какого цвета центр каждой стороны (в порядке URFDLB).
+// Обычная раскладка: белый, красный, зелёный, жёлтый, оранжевый, синий, поэтому цвета названы теми же буквами.
+const USUAL = C.FACES;
+const color = (map, f) => map[C.FACES.indexOf(f)] || '.';
+const big = t => t[0].toUpperCase() + t.slice(1);
+const hold = map => `Держите кубик ${WITH[color(map, 'U')]} центром вверх, ${WITH[color(map, 'F')]} к себе`;
 // Порядок ввода, что оказывается сверху и как повернуть кубик
 const SIDES = [
-  ['F', 'U', 'Держите кубик белым центром вверх, зелёным к себе. Закрасьте зелёную сторону.'],
-  ['R', 'U', 'Белый остаётся сверху. Поверните весь кубик красным центром к себе.'],
-  ['B', 'U', 'Белый сверху. Поверните весь кубик синим центром к себе.'],
-  ['L', 'U', 'Белый сверху. Поверните весь кубик оранжевым центром к себе.'],
-  ['U', 'B', 'Теперь белый центр к себе, а синий сверху.'],
-  ['D', 'F', 'Последняя: жёлтый центр к себе, а зелёный сверху.']
+  ['F', 'U', (n, w) => hold(scheme) + '. Закрасьте эту сторону.'],
+  ['R', 'U', (n, w) => `${big(n.U)} остаётся сверху. Поверните весь кубик ${w.R} центром к себе.`],
+  ['B', 'U', (n, w) => `${big(n.U)} сверху. Поверните весь кубик ${w.B} центром к себе.`],
+  ['L', 'U', (n, w) => `${big(n.U)} сверху. Поверните весь кубик ${w.L} центром к себе.`],
+  ['U', 'B', n => `Теперь ${n.U} центр к себе, а ${n.B} сверху.`],
+  ['D', 'F', n => `Последняя: ${n.D} центр к себе, а ${n.F} сверху.`]
 ];
 const EXAMPLE = C.parse("R U2 F' L D2 B R' U F2 L' D B2 U' R2 F D' L2 B' U R").reduce(C.move, C.SOLVED);
 const BLANK = [...C.FACES].map(f => '....' + f + '....').join('');
@@ -144,7 +154,7 @@ function draw(state, m, angle) {
     }
     C.STICKERS.forEach((s, i) => {
       if ((C.dot(s.pos, n) === 1) !== moving || C.dot(face(s.n), EYE) <= 0) return;
-      const [a, b] = axes(s.n), pts = quad(add(s.pos, mul(s.n, .5)), mul(a, .36), mul(b, .36)).map(spin), col = HEX[state[i]];
+      const [a, b] = axes(s.n), pts = quad(add(s.pos, mul(s.n, .5)), mul(a, .36), mul(b, .36)).map(spin), col = HEX[color(look, state[i])];
       out += poly(pts, `fill="${col}" stroke="${col}" stroke-width=".13" stroke-linejoin="round"`);
       if (LIGHT(s.n)) out += poly(pts, `fill="#000" stroke="#000" stroke-width=".13" stroke-linejoin="round" opacity="${LIGHT(s.n)}"`);
     });
@@ -170,10 +180,11 @@ function arrow(m, n, lift) {
 
 // --- Состояние ---
 let start = EXAMPLE, example = true, states = [start], moves = null, step = 0, editing = false;
-let faces = BLANK, side = 0, paint = 'U', bad = [], past = [], msg = '';
+let look = USUAL, scheme = USUAL; // раскладка решаемого кубика и кубика на экране ввода
+let faces = BLANK, side = -1, paint = 'U', bad = [], past = [], msg = '';
 let anim = 0, playing = false;
 
-const save = () => ({ start, example, step, editing, faces, side, paint });
+const save = () => ({ start, example, step, editing, faces, side, paint, look, scheme });
 function keep() { try { localStorage.setItem(KEY, JSON.stringify(save())); } catch {} }
 window.claude?.hot?.snapshot(save);
 
@@ -223,6 +234,7 @@ function show() {
   });
 }
 function cards() {
+  $('how').textContent = hold(look) + ', и не переворачивайте его до конца сборки. Нажмите на рисунок, чтобы перейти к шагу.';
   $('count').textContent = moves ? 'Вся схема: ' + many(moves.length, 'поворот', 'поворота', 'поворотов') : 'Вся схема';
   $('cards').innerHTML = !moves ? '' : [...moves, undefined].map((m, i) => {
     const w = m === undefined ? ['Собран', ''] : C.describe(m);
@@ -258,7 +270,7 @@ $('auto').onclick = () => {
   if (step === moves.length) step = 0;
   playing = true; show(); run();
 };
-$('mix').onclick = () => { example = true; load(C.scramble()); };
+$('mix').onclick = () => { example = true; look = scheme; load(C.scramble()); };
 $('cards').onclick = e => {
   const b = e.target.closest('button');
   if (!b) return;
@@ -272,56 +284,88 @@ addEventListener('keydown', e => {
 });
 
 // --- Ввод ---
+const letter = c => C.FACES[scheme.indexOf(c)]; // цвет -> сторона с таким центром
 const used = f => faces.split(f).length - 1;
 const full = f => !faces.slice(C.FACES.indexOf(f) * 9, C.FACES.indexOf(f) * 9 + 9).includes('.');
+const remember = () => past.push([faces, scheme]);
 function showEdit() {
-  const [f, top, text] = SIDES[side], base = C.FACES.indexOf(f) * 9;
-  $('hold').textContent = text;
-  $('top').innerHTML = `<i style="--c:${HEX[top]}"></i>сверху ${NAME[top]} центр`;
-  $('face').innerHTML = [...faces.slice(base, base + 9)].map((c, i) =>
-    `<button data-i="${base + i}" style="--c:${HEX[c]}" class="${bad.includes(base + i) ? 'bad' : ''}" ${i === 4 ? 'disabled' : ''} aria-label="Ряд ${Math.floor(i / 3) + 1}, место ${i % 3 + 1}: ${NAME[c] || 'пусто'}">${bad.includes(base + i) ? '!' : ''}</button>`).join('');
-  $('pal').innerHTML = [...'URFDLB'].map(c =>
-    `<button data-c="${c}" style="--c:${HEX[c]}" aria-pressed="${c === paint}" aria-label="${NAME[c]}, осталось ${9 - used(c)}">${9 - used(c)}</button>`).join('');
+  const mids = side < 0, hue = f => HEX[color(scheme, f)], word = f => NAME[color(scheme, f)];
+  $('head').textContent = mids ? 'Сверьте центры' : 'Закрасьте как у вас';
+  $('mid').hidden = !mids;
+  for (const id of ['net', 'top', 'face', 'mids']) $(id).hidden = mids;
+  if (mids) {
+    $('hold').textContent = `Поставьте кубик ${WITH[color(scheme, 'U')]} центром вверх, ${WITH[color(scheme, 'F')]} к себе. Если центр сбоку, сзади или снизу у вас другого цвета, выберите цвет и нажмите на этот центр.`;
+    $('mid').innerHTML = [['U', '1/2', 'верх'], ['L', '2/1', 'слева'], ['F', '2/2', 'к себе'], ['R', '2/3', 'справа'], ['B', '2/4', 'сзади'], ['D', '3/2', 'низ']].map(([f, at, t]) =>
+      `<button data-f="${f}" style="grid-area:${at};--c:${hue(f)}" aria-label="${t}: ${word(f)}">${t}</button>`).join('');
+  } else {
+    const [f, top, text] = SIDES[side], base = C.FACES.indexOf(f) * 9;
+    const all = d => Object.fromEntries([...C.FACES].map(k => [k, d[color(scheme, k)]]));
+    $('hold').textContent = text(all(NAME), all(WITH));
+    $('top').innerHTML = `<i style="--c:${hue(top)}"></i>сверху ${word(top)} центр`;
+    $('face').innerHTML = [...faces.slice(base, base + 9)].map((c, i) => {
+      const wrong = bad.includes(base + i);
+      return i === 4 ? `<button data-mid style="--c:${hue(c)}" aria-label="Центр: ${word(c)}. Изменить цвета центров"></button>`
+        : `<button data-i="${base + i}" style="--c:${hue(c)}" class="${wrong ? 'bad' : ''}" aria-label="Ряд ${Math.floor(i / 3) + 1}, место ${i % 3 + 1}: ${word(c) || 'пусто'}">${wrong ? '!' : ''}</button>`;
+    }).join('');
+  }
+  $('pal').innerHTML = [...'URFDLB'].map(c => {
+    const left = 9 - used(letter(c));
+    return `<button data-c="${c}" style="--c:${HEX[c]}" aria-pressed="${c === paint}" aria-label="${NAME[c]}${mids ? '' : ', осталось ' + left}">${mids ? '' : left}</button>`;
+  }).join('');
   const spot = { U: '1/2', L: '2/1', F: '2/2', R: '2/3', B: '2/4', D: '3/2' };
   $('net').innerHTML = SIDES.map(([k], i) => {
     const b = C.FACES.indexOf(k) * 9;
-    return `<button data-s="${i}" style="grid-area:${spot[k]}" aria-pressed="${i === side}" aria-label="${NAME[k]} центр${full(k) ? ', закрашена' : ''}">${[...faces.slice(b, b + 9)].map(c => `<i style="--c:${HEX[c]}"></i>`).join('')}</button>`;
+    return `<button data-s="${i}" style="grid-area:${spot[k]}" aria-pressed="${i === side}" aria-label="${word(k)} центр${full(k) ? ', закрашена' : ''}">${[...faces.slice(b, b + 9)].map(c => `<i style="--c:${hue(c)}"></i>`).join('')}</button>`;
   }).join('');
   const ready = !faces.includes('.');
-  $('go').textContent = ready ? 'Решить' : 'Следующая сторона';
+  $('go').textContent = ready ? 'Решить' : mids ? 'Центры верные' : 'Следующая сторона';
   $('undo').disabled = !past.length;
   $('msg').textContent = msg;
 }
 const edit = on => { stop(); editing = on; msg = ''; bad = []; keep(); show(); scrollTo(0, 0); };
 $('own').onclick = () => edit(true);
 $('close').onclick = () => edit(false);
+const toMids = () => { side = -1; msg = ''; keep(); showEdit(); };
+$('mids').onclick = toMids;
+// Новый цвет центра меняется местами с прежним, уже закрашенные наклейки сохраняют свой цвет
+$('mid').onclick = e => {
+  const f = e.target.dataset.f, g = letter(paint);
+  if (!f || f === g) return;
+  remember();
+  const swap = { [f]: g, [g]: f }, was = color(scheme, f);
+  scheme = [...scheme].map(c => c === paint ? was : c === was ? paint : c).join('');
+  faces = [...faces].map((c, i) => i % 9 === 4 ? c : swap[c] || c).join('');
+  msg = ''; bad = []; keep(); showEdit();
+  $('mid').querySelector(`[data-f="${f}"]`).focus({ preventScroll: true });
+};
 $('face').onclick = e => {
+  if ('mid' in e.target.dataset) return toMids();
   const i = e.target.dataset.i;
   if (i === undefined) return;
-  const c = faces[i] === paint ? '.' : paint;
-  if (c !== '.' && used(c) >= 9) { msg = `Все 9 наклеек уже ${{ U: 'белые', R: 'красные', F: 'зелёные', D: 'жёлтые', L: 'оранжевые', B: 'синие' }[c]}: одна из них лишняя.`; return showEdit(); }
-  past.push(faces);
+  const f = letter(paint), c = faces[i] === f ? '.' : f;
+  if (c !== '.' && used(c) >= 9) { msg = `Все 9 наклеек уже ${{ U: 'белые', R: 'красные', F: 'зелёные', D: 'жёлтые', L: 'оранжевые', B: 'синие' }[paint]}: одна из них лишняя.`; return showEdit(); }
+  remember();
   faces = faces.slice(0, +i) + c + faces.slice(+i + 1);
   msg = ''; bad = []; keep(); showEdit();
   $('face').querySelector(`[data-i="${i}"]`).focus({ preventScroll: true });
 };
 $('pal').onclick = e => { if (e.target.dataset.c) { paint = e.target.dataset.c; keep(); showEdit(); $('pal').querySelector('[aria-pressed=true]').focus({ preventScroll: true }); } };
 $('net').onclick = e => { const b = e.target.closest('button'); if (b) { side = +b.dataset.s; keep(); showEdit(); } };
-$('undo').onclick = () => { if (past.length) faces = past.pop(); msg = ''; bad = []; keep(); showEdit(); };
-$('clear').onclick = () => { past.push(faces); faces = BLANK; side = 0; msg = ''; bad = []; keep(); showEdit(); };
+$('undo').onclick = () => { if (past.length) [faces, scheme] = past.pop(); msg = ''; bad = []; keep(); showEdit(); };
+$('clear').onclick = () => { remember(); faces = BLANK; side = 0; msg = ''; bad = []; keep(); showEdit(); };
 $('go').onclick = () => {
   if (faces.includes('.')) {
-    if (!full(SIDES[side][0])) msg = 'На этой стороне ещё есть серые клетки.';
+    if (side >= 0 && !full(SIDES[side][0])) msg = 'На этой стороне ещё есть серые клетки.';
     else { msg = ''; for (let k = 1; k < 7; k++) if (!full(SIDES[(side + k) % 6][0])) { side = (side + k) % 6; break; } }
     keep(); return showEdit();
   }
   const r = C.read(faces);
   if (r.error) {
     msg = C.ERRORS[r.error]; bad = r.bad;
-    if (bad.length && !bad.some(i => Math.floor(i / 9) === C.FACES.indexOf(SIDES[side][0]))) side = SIDES.findIndex(s => s[0] === C.FACES[Math.floor(bad[0] / 9)]);
+    if (bad.length && !bad.some(i => Math.floor(i / 9) === C.FACES.indexOf(SIDES[side]?.[0]))) side = SIDES.findIndex(s => s[0] === C.FACES[Math.floor(bad[0] / 9)]);
     return showEdit();
   }
-  editing = false; example = false;
+  editing = false; example = false; look = scheme;
   load(faces); scrollTo(0, 0);
 };
 
@@ -332,7 +376,9 @@ const boot = d => {
   if (s && !C.read(s.start).error) {
     example = !!s.example; editing = !!s.editing;
     if (/^[URFDLB.]{54}$/.test(s.faces)) faces = s.faces;
-    side = SIDES[s.side] ? s.side : 0; paint = HEX[s.paint] ? s.paint : 'U';
+    side = s.scheme && SIDES[s.side] ? s.side : -1; // старые данные без раскладки начинают со сверки центров
+    const map = m => typeof m === 'string' && [...m].sort().join() === [...USUAL].sort().join() ? m : USUAL;
+    look = map(s.look); scheme = map(s.scheme); paint = HEX[s.paint] ? s.paint : 'U';
     return load(s.start, s.step | 0);
   }
   load(EXAMPLE);
