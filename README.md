@@ -8,3 +8,5 @@
 - `node test.js [сколько]` проверяет решатель на случайных позициях.
 
 Решатель лежит в `public/cube.js` (двухфазный алгоритм Коцембы), один и тот же для Node.js и для страницы.
+
+Страница на GitHub Pages: https://saddydaddy.github.io/rubik/ (Settings → Pages → ветка `main`, папка `/ (root)`).
