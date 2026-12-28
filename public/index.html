@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<title>Схема кубика Рубика</title>
+<meta name="claude:search" content="Решатель кубика Рубика 3×3 с рисунками. Человек закрашивает шесть сторон своего кубика и получает схему: к каждому повороту нарисован кубик со стрелкой, какой слой куда крутить, обычно около 20 ходов. Жёлтый экран с большим чёрным кубиком и сеткой шагов. Rubik's cube solver, сборка кубика по шагам.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#17150c);--ink:light-dark(#14120a,#fbf6df);--card:light-dark(#f4f0dd,#2a2616);--stage:#ffd21f;--dark:#14120a;--bad:#a80f1c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
+[hidden]{display:none!important}
+h1,h2,p{margin:0}
+h1{font-size:clamp(30px,6vw,46px);line-height:1.05;font-weight:800;text-wrap:balance}
+h2{font-size:clamp(24px,4vw,34px);line-height:1.1;font-weight:800}
+section{padding:clamp(18px,3vw,40px) max(16px,calc(50vw - 540px))}
+#stage{background:var(--stage);color:var(--dark)}
+button{font:500 16px/1.2 Rubik,system-ui,sans-serif;color:inherit;background:none;border:2px solid currentColor;border-radius:12px;min-height:48px;padding:8px 16px;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:3px solid #0a4fd6;outline-offset:3px}
+button:disabled{opacity:.35;cursor:default}
+.main{background:var(--dark);color:#fff;border-color:var(--dark);font-weight:700}
+.row{display:flex;flex-wrap:wrap;gap:10px}
+.two{display:grid;gap:14px 48px;margin-top:14px}
+svg{display:block;width:100%}
+#cube{max-width:420px;margin:auto}
+#turn{font-size:clamp(26px,5vw,40px);line-height:1.1;font-weight:800;min-height:2.2em}
+#turn span{display:block;font-weight:500}
+#num{font-weight:500;margin-bottom:4px}
+#bar{height:8px;border-radius:4px;background:#14120a2e;margin:14px 0}
+#bar i{display:block;height:100%;width:0;border-radius:4px;background:var(--dark)}
+.nav{display:grid;grid-template-columns:1fr 1.6fr;gap:10px;margin-bottom:10px}
+.nav button{min-height:60px;font-size:18px}
+#cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:18px;padding:0;list-style:none}
+#cards button{width:100%;height:100%;border:3px solid transparent;background:var(--card);padding:10px;text-align:start;display:flex;flex-direction:column;gap:2px;font-weight:400;font-size:15px}
+#cards b{font-size:16px}
+#cards [aria-current]{border-color:currentColor}
+#cards .done{opacity:.55}
+#how{max-width:60ch;margin-top:8px}
+/* ввод */
+#net{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;max-width:300px}
+#net button{padding:3px;min-height:0;aspect-ratio:1;border:0;background:var(--dark);border-radius:8px;display:grid;grid-template-columns:repeat(3,1fr);gap:2px}
+#net button[aria-pressed=true]{outline:4px solid #0a4fd6;outline-offset:1px}
+#net i{border-radius:2px;background:var(--c,#6b675a)}
+#face{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;background:var(--dark);padding:10px;border-radius:18px;width:min(100%,290px);margin:0 auto}
+#face button{aspect-ratio:1;border:0;border-radius:10px;padding:0;background:var(--c,#6b675a);color:#14120a;font-size:28px;font-weight:800}
+#face button:disabled{opacity:1}
+#face .bad{box-shadow:inset 0 0 0 5px var(--dark),inset 0 0 0 8px #fff}
+#top{display:flex;align-items:center;justify-content:center;gap:8px;margin:0 auto 8px;font-weight:500}
+#top i{width:44px;height:16px;border-radius:5px;border:2px solid var(--dark);background:var(--c)}
+#pal{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;max-width:400px;margin:14px auto}
+#pal button{padding:0;min-height:52px;background:var(--c);color:#14120a;border:3px solid var(--dark);font-weight:700}
+#pal button[aria-pressed=true]{box-shadow:0 0 0 3px var(--stage),0 0 0 7px var(--dark)}
+#hold{font-size:19px;line-height:1.35;font-weight:500;min-height:4.1em}
+#msg{font-weight:700;color:var(--bad);min-height:1.5em;margin:10px 0}
+@media(min-width:680px){.two{grid-template-columns:1fr 1fr;align-items:center}#cards{grid-template-columns:repeat(auto-fill,minmax(164px,1fr))}}
+@media(max-width:679px){#cube{max-width:min(320px,40vh)}#turn{min-height:0}#net{max-width:190px;gap:4px;margin:10px auto 0}#net button{padding:2px;gap:1px;border-radius:6px}#hold{font-size:17px;min-height:4.05em}#face{width:min(100%,250px)}}
+</style></head><body>
+
+<section id="stage">
+  <div id="play">
+    <h1 id="title">Крутите по стрелке</h1>
+    <div class="two">
+      <svg id="cube" viewBox="-2.75 -2.75 5.5 5.5" role="img" aria-label="Кубик и стрелка поворота"></svg>
+      <div>
+        <p id="num"></p>
+        <p id="turn" aria-live="polite"></p>
+        <div id="bar"><i></i></div>
+        <div class="nav"><button id="back">Назад</button><button id="next" class="main">Готово, дальше</button></div>
+        <div class="row"><button id="own" class="main">Ввести свой кубик</button><button id="auto">Показать всё</button><button id="mix">Перемешать</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="edit" hidden>
+    <h1>Закрасьте как у вас</h1>
+    <div class="two">
+      <div>
+        <p id="hold"></p>
+        <div id="net" role="group" aria-label="Стороны кубика"></div>
+      </div>
+      <div>
+        <p id="top"></p>
+        <div id="face" role="group" aria-label="Наклейки стороны"></div>
+        <div id="pal" role="group" aria-label="Цвет"></div>
+      </div>
+    </div>
+    <p id="msg" role="status"></p>
+    <div class="row"><button id="go" class="main">Следующая сторона</button><button id="undo">Отменить</button><button id="clear">Очистить</button><button id="close">Закрыть</button></div>
+  </div>
+</section>
+
+<section id="scheme">
+  <h2 id="count">Вся схема</h2>
+  <p id="how">Держите кубик белым центром вверх, зелёным к себе, и не переворачивайте его до конца сборки. Нажмите на рисунок, чтобы перейти к шагу.</p>
+  <ol id="cards"></ol>
+</section>
+
+<script src="cube.js"></script>
+<script>
+{
+const C = Cube, $ = id => document.getElementById(id), KEY = 'rubik-scheme';
+const HEX = { U: '#ffffff', R: '#e0202b', F: '#12a150', D: '#ffe11a', L: '#ff8413', B: '#1763e0', '.': '#6b675a' };
+const NAME = { U: 'белый', R: 'красный', F: 'зелёный', D: 'жёлтый', L: 'оранжевый', B: 'синий' };
+// Порядок ввода, что оказывается сверху и как повернуть кубик
+const SIDES = [
+  ['F', 'U', 'Держите кубик белым центром вверх, зелёным к себе. Закрасьте зелёную сторону.'],
+  ['R', 'U', 'Белый остаётся сверху. Поверните весь кубик красным центром к себе.'],
+  ['B', 'U', 'Белый сверху. Поверните весь кубик синим центром к себе.'],
+  ['L', 'U', 'Белый сверху. Поверните весь кубик оранжевым центром к себе.'],
+  ['U', 'B', 'Теперь белый центр к себе, а синий сверху.'],
+  ['D', 'F', 'Последняя: жёлтый центр к себе, а зелёный сверху.']
+];
+const EXAMPLE = C.parse("R U2 F' L D2 B R' U F2 L' D B2 U' R2 F D' L2 B' U R").reduce(C.move, C.SOLVED);
+const BLANK = [...C.FACES].map(f => '....' + f + '....').join('');
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+
+// --- Рисунок кубика ---
+const yaw = .66, tilt = .56;
+const EYE = [Math.sin(yaw) * Math.cos(tilt), Math.sin(tilt), Math.cos(yaw) * Math.cos(tilt)];
+const RIGHT = [Math.cos(yaw), 0, -Math.sin(yaw)], UP = C.cross(EYE, RIGHT);
+const add = (...v) => v.reduce((a, b) => a.map((x, i) => x + b[i]));
+const mul = (v, k) => v.map(x => x * k);
+const xy = v => C.dot(v, RIGHT).toFixed(3) + ',' + (-C.dot(v, UP)).toFixed(3);
+const poly = (pts, attr) => `<polygon points="${pts.map(xy).join(' ')}" ${attr}/>`;
+const quad = (c, a, b) => [add(c, a, b), add(c, a, mul(b, -1)), add(c, mul(a, -1), mul(b, -1)), add(c, mul(a, -1), b)];
+const axes = n => { const a = n[1] ? [1, 0, 0] : [0, 1, 0]; return [a, C.cross(n, a)]; };
+const LIGHT = n => n[1] ? 0 : n[2] ? .06 : .16;
+
+function draw(state, m, angle) {
+  const n = m === undefined ? [0, 1, 0] : C.NORMALS[C.FACES[Math.floor(m / 3)]];
+  const lift = m === undefined ? [0, 0, 0] : mul(n, .2);
+  const slab = (moving) => {
+    const spin = v => moving ? add(angle ? C.turn(v, n, angle) : v, lift) : v;
+    const face = v => moving && angle ? C.turn(v, n, angle) : v;
+    const lo = moving ? .5 : -1.5, hi = moving ? 1.5 : .5;
+    let out = '';
+    for (const f of C.FACES) {
+      const k = C.NORMALS[f], along = C.dot(k, n);
+      if (C.dot(face(k), EYE) <= 0) continue;
+      const mid = mul(n, (lo + hi) / 2), half = (hi - lo) / 2, [a, b] = axes(k);
+      const size = v => mul(v, Math.abs(C.dot(v, n)) ? half : 1.5);
+      const c = along ? mul(k, along > 0 ? hi : -lo) : add(mid, mul(k, 1.5));
+      out += poly(quad(c, size(a), size(b)).map(spin), 'fill="#14120a" stroke="#14120a" stroke-width=".07" stroke-linejoin="round"');
+    }
+    C.STICKERS.forEach((s, i) => {
+      if ((C.dot(s.pos, n) === 1) !== moving || C.dot(face(s.n), EYE) <= 0) return;
+      const [a, b] = axes(s.n), pts = quad(add(s.pos, mul(s.n, .5)), mul(a, .36), mul(b, .36)).map(spin), col = HEX[state[i]];
+      out += poly(pts, `fill="${col}" stroke="${col}" stroke-width=".13" stroke-linejoin="round"`);
+      if (LIGHT(s.n)) out += poly(pts, `fill="#000" stroke="#000" stroke-width=".13" stroke-linejoin="round" opacity="${LIGHT(s.n)}"`);
+    });
+    return out;
+  };
+  const back = C.dot(n, EYE) < 0;
+  return slab(back) + slab(!back) + (m === undefined || angle ? '' : arrow(m, n, lift));
+}
+
+// Стрелка идёт по двум видимым сторонам слоя
+function arrow(m, n, lift) {
+  let [a, b] = ['U', 'F', 'R'].map(f => C.NORMALS[f]).filter(k => !C.dot(k, n));
+  const q = C.turn(a, n, m % 3 === 2 ? -Math.PI / 2 : Math.PI / 2);
+  if (C.dot(q, b) < .5) [a, b] = [b, a];
+  const p = (x, y) => add(mul(a, x), mul(b, y), n, lift), r = 1.52;
+  const line = [p(r, -1.2), p(r, r), p(-.45, r)].map(xy).join(' ');
+  const head = at => [p(at - .75, r), add(p(at, r), mul(n, .46)), add(p(at, r), mul(n, -.46))];
+  const heads = m % 3 === 1 ? [-.5, .2] : [-.5];
+  const shape = (c, w, j) => `<polyline points="${line}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"/>` +
+    heads.map(h => poly(head(h), `fill="${c}" stroke="${c}" stroke-width="${j}" stroke-linejoin="round"`)).join('');
+  return shape('#fff', .4, .24) + shape('#14120a', .2, .04);
+}
+
+// --- Состояние ---
+let start = EXAMPLE, example = true, states = [start], moves = null, step = 0, editing = false;
+let faces = BLANK, side = 0, paint = 'U', bad = [], past = [], msg = '';
+let anim = 0, playing = false;
+
+const save = () => ({ start, example, step, editing, faces, side, paint });
+function keep() { try { localStorage.setItem(KEY, JSON.stringify(save())); } catch {} }
+window.claude?.hot?.snapshot(save);
+
+// --- Решение ---
+let worker = null;
+try { worker = new Worker('cube.js'); } catch {}
+function solve(s, done) {
+  const local = () => setTimeout(() => done(C.solve(s)), 60);
+  if (!worker) return local();
+  worker.onmessage = e => { if (e.data.s === s) done(e.data.moves); };
+  worker.onerror = e => { e.preventDefault(); worker = null; local(); };
+  worker.postMessage(s);
+}
+function load(s, at = 0) {
+  stop();
+  start = s; moves = null; step = 0; states = [s];
+  show(); cards();
+  solve(s, list => {
+    if (start !== s) return;
+    moves = list;
+    states = [s];
+    list.forEach(m => states.push(C.move(states.at(-1), m)));
+    step = Math.min(at, list.length);
+    show(); cards(); keep();
+  });
+}
+
+// --- Показ ---
+const many = (n, a, b, c) => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? a : n % 10 > 1 && n % 10 < 5 && (n % 100 < 12 || n % 100 > 14) ? b : c);
+function show() {
+  $('play').hidden = editing; $('edit').hidden = !editing; $('scheme').hidden = editing;
+  if (editing) return showEdit();
+  const end = moves && step === moves.length, m = moves?.[step];
+  $('title').textContent = end ? 'Кубик собран' : 'Крутите по стрелке';
+  $('cube').innerHTML = draw(states[step] || start, m, 0);
+  $('num').textContent = !moves ? 'Считаю решение' : (end ? 'Все шаги пройдены' : `Шаг ${step + 1} из ${moves.length}`) + (example ? ', пример' : '');
+  const w = m === undefined ? [end ? 'Готово!' : '…', end ? 'Все стороны одного цвета' : ''] : C.describe(m);
+  $('turn').replaceChildren(w[0], Object.assign(document.createElement('span'), { textContent: w[1] }));
+  $('bar').firstChild.style.width = moves ? (moves.length ? step / moves.length * 100 : 100) + '%' : '0';
+  $('back').disabled = !step;
+  $('next').disabled = !moves || end;
+  $('auto').disabled = !moves || !moves.length;
+  $('auto').textContent = playing ? 'Пауза' : end ? 'Показать заново' : 'Показать всё';
+  document.querySelectorAll('#cards button').forEach((b, i) => {
+    b.classList.toggle('done', i < step);
+    i === step ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current');
+  });
+}
+function cards() {
+  $('count').textContent = moves ? 'Вся схема: ' + many(moves.length, 'поворот', 'поворота', 'поворотов') : 'Вся схема';
+  $('cards').innerHTML = !moves ? '' : [...moves, undefined].map((m, i) => {
+    const w = m === undefined ? ['Собран', ''] : C.describe(m);
+    return `<li><button data-i="${i}"><svg viewBox="-2.75 -2.75 5.5 5.5" aria-hidden="true">${draw(states[i], m, 0)}</svg><b>${m === undefined ? '' : i + 1 + '. '}${w[0]}</b>${w[1]}</button></li>`;
+  }).join('');
+  if (!editing) show();
+}
+function stop() { cancelAnimationFrame(anim); anim = 0; playing = false; }
+function forward(then) {
+  if (anim || !moves || step >= moves.length) return;
+  const m = moves[step], full = (m % 3 === 2 ? -1 : m % 3 + 1) * Math.PI / 2, time = m % 3 === 1 ? 800 : 500, t0 = performance.now();
+  const finish = () => { anim = 0; step++; keep(); show(); then?.(); };
+  if (calm.matches) return finish();
+  const tick = t => {
+    const x = Math.min(1, Math.max(0, (t - t0) / time));
+    if (x === 1) return finish();
+    $('cube').innerHTML = draw(states[step], m, full * (x * x * (3 - 2 * x)) || 1e-6);
+    anim = requestAnimationFrame(tick);
+  };
+  anim = requestAnimationFrame(tick);
+}
+function run() {
+  if (!playing) return;
+  if (step >= moves.length) { playing = false; return show(); }
+  setTimeout(() => playing && forward(run), 650);
+}
+
+$('next').onclick = () => { playing = false; forward(); };
+$('back').onclick = () => { stop(); if (step) step--; keep(); show(); };
+$('auto').onclick = () => {
+  if (playing) { playing = false; return show(); }
+  if (anim) return;
+  if (step === moves.length) step = 0;
+  playing = true; show(); run();
+};
+$('mix').onclick = () => { example = true; load(C.scramble()); };
+$('cards').onclick = e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  stop(); step = +b.dataset.i; keep(); show();
+  $('stage').scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth' });
+};
+addEventListener('keydown', e => {
+  if (editing || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'ArrowRight') $('next').click();
+  if (e.key === 'ArrowLeft') $('back').click();
+});
+
+// --- Ввод ---
+const used = f => faces.split(f).length - 1;
+const full = f => !faces.slice(C.FACES.indexOf(f) * 9, C.FACES.indexOf(f) * 9 + 9).includes('.');
+function showEdit() {
+  const [f, top, text] = SIDES[side], base = C.FACES.indexOf(f) * 9;
+  $('hold').textContent = text;
+  $('top').innerHTML = `<i style="--c:${HEX[top]}"></i>сверху ${NAME[top]} центр`;
+  $('face').innerHTML = [...faces.slice(base, base + 9)].map((c, i) =>
+    `<button data-i="${base + i}" style="--c:${HEX[c]}" class="${bad.includes(base + i) ? 'bad' : ''}" ${i === 4 ? 'disabled' : ''} aria-label="Ряд ${Math.floor(i / 3) + 1}, место ${i % 3 + 1}: ${NAME[c] || 'пусто'}">${bad.includes(base + i) ? '!' : ''}</button>`).join('');
+  $('pal').innerHTML = [...'URFDLB'].map(c =>
+    `<button data-c="${c}" style="--c:${HEX[c]}" aria-pressed="${c === paint}" aria-label="${NAME[c]}, осталось ${9 - used(c)}">${9 - used(c)}</button>`).join('');
+  const spot = { U: '1/2', L: '2/1', F: '2/2', R: '2/3', B: '2/4', D: '3/2' };
+  $('net').innerHTML = SIDES.map(([k], i) => {
+    const b = C.FACES.indexOf(k) * 9;
+    return `<button data-s="${i}" style="grid-area:${spot[k]}" aria-pressed="${i === side}" aria-label="${NAME[k]} центр${full(k) ? ', закрашена' : ''}">${[...faces.slice(b, b + 9)].map(c => `<i style="--c:${HEX[c]}"></i>`).join('')}</button>`;
+  }).join('');
+  const ready = !faces.includes('.');
+  $('go').textContent = ready ? 'Решить' : 'Следующая сторона';
+  $('undo').disabled = !past.length;
+  $('msg').textContent = msg;
+}
+const edit = on => { stop(); editing = on; msg = ''; bad = []; keep(); show(); scrollTo(0, 0); };
+$('own').onclick = () => edit(true);
+$('close').onclick = () => edit(false);
+$('face').onclick = e => {
+  const i = e.target.dataset.i;
+  if (i === undefined) return;
+  const c = faces[i] === paint ? '.' : paint;
+  if (c !== '.' && used(c) >= 9) { msg = `Все 9 наклеек уже ${{ U: 'белые', R: 'красные', F: 'зелёные', D: 'жёлтые', L: 'оранжевые', B: 'синие' }[c]}: одна из них лишняя.`; return showEdit(); }
+  past.push(faces);
+  faces = faces.slice(0, +i) + c + faces.slice(+i + 1);
+  msg = ''; bad = []; keep(); showEdit();
+  $('face').querySelector(`[data-i="${i}"]`).focus({ preventScroll: true });
+};
+$('pal').onclick = e => { if (e.target.dataset.c) { paint = e.target.dataset.c; keep(); showEdit(); $('pal').querySelector('[aria-pressed=true]').focus({ preventScroll: true }); } };
+$('net').onclick = e => { const b = e.target.closest('button'); if (b) { side = +b.dataset.s; keep(); showEdit(); } };
+$('undo').onclick = () => { if (past.length) faces = past.pop(); msg = ''; bad = []; keep(); showEdit(); };
+$('clear').onclick = () => { past.push(faces); faces = BLANK; side = 0; msg = ''; bad = []; keep(); showEdit(); };
+$('go').onclick = () => {
+  if (faces.includes('.')) {
+    if (!full(SIDES[side][0])) msg = 'На этой стороне ещё есть серые клетки.';
+    else { msg = ''; for (let k = 1; k < 7; k++) if (!full(SIDES[(side + k) % 6][0])) { side = (side + k) % 6; break; } }
+    keep(); return showEdit();
+  }
+  const r = C.read(faces);
+  if (r.error) {
+    msg = C.ERRORS[r.error]; bad = r.bad;
+    if (bad.length && !bad.some(i => Math.floor(i / 9) === C.FACES.indexOf(SIDES[side][0]))) side = SIDES.findIndex(s => s[0] === C.FACES[Math.floor(bad[0] / 9)]);
+    return showEdit();
+  }
+  editing = false; example = false;
+  load(faces); scrollTo(0, 0);
+};
+
+// --- Запуск ---
+const boot = d => {
+  let s = d;
+  if (!s?.start) try { s = JSON.parse(localStorage.getItem(KEY)); } catch {}
+  if (s && !C.read(s.start).error) {
+    example = !!s.example; editing = !!s.editing;
+    if (/^[URFDLB.]{54}$/.test(s.faces)) faces = s.faces;
+    side = SIDES[s.side] ? s.side : 0; paint = HEX[s.paint] ? s.paint : 'U';
+    return load(s.start, s.step | 0);
+  }
+  load(EXAMPLE);
+};
+const hot = window.claude?.hot;
+hot?.ready ? hot.ready(boot) : boot(hot?.data);
+}
+</script>
+</body></html>

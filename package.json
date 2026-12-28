@@ -1,0 +1,8 @@
+{
+  "name": "rubik-scheme",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Схема сборки кубика Рубика 3×3 с любой позиции",
+  "scripts": { "start": "node server.js", "solve": "node solve.js", "test": "node test.js" },
+  "engines": { "node": ">=18" }
+}
