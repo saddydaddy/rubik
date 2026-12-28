@@ -44,6 +44,14 @@ svg{display:block;width:100%}
 #face{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;background:var(--dark);padding:10px;border-radius:18px;width:min(100%,290px);margin:0 auto}
 #face button{aspect-ratio:1;border:0;border-radius:10px;padding:0;background:var(--c,#6b675a);color:#14120a;font-size:28px;font-weight:800}
 #face [data-mid]{border:4px solid var(--dark);outline:3px solid var(--c)}
+#face .auto::after{content:"";display:block;width:14px;height:14px;margin:auto;border-radius:50%;background:var(--dark)}
+#auto-note{margin-top:4px}
+#why,#tip{max-width:62ch;font-size:17px;margin-top:12px}
+#fixes{list-style:none;margin:18px 0;padding:0;display:grid;gap:26px}
+#fixes p{font-size:20px;line-height:1.3;font-weight:700;max-width:36ch}
+#fixes div{display:grid;grid-template-columns:1fr 1fr;gap:12px;max-width:560px;margin-top:8px}
+#fixes figure{margin:0;text-align:center;font-weight:500}
+#repair .row{margin-top:18px}
 #mid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;max-width:380px;margin:0 auto}
 #mid button{aspect-ratio:1;min-height:0;padding:0;border:4px solid var(--dark);background:var(--c);color:#14120a;font-weight:700;font-size:15px}
 #face .bad{box-shadow:inset 0 0 0 5px var(--dark),inset 0 0 0 8px #fff}
@@ -73,6 +81,14 @@ svg{display:block;width:100%}
     </div>
   </div>
 
+  <div id="repair" hidden>
+    <h1>Кубик надо починить</h1>
+    <p id="why"></p>
+    <ol id="fixes"></ol>
+    <p id="tip"></p>
+    <div class="row"><button id="fixed" class="main">Готово, решить</button><button id="recheck">Проверить цвета</button></div>
+  </div>
+
   <div id="edit" hidden>
     <h1 id="head">Закрасьте как у вас</h1>
     <div class="two">
@@ -87,6 +103,7 @@ svg{display:block;width:100%}
         <div id="pal" role="group" aria-label="Цвет"></div>
       </div>
     </div>
+    <p id="auto-note">Цвета с точкой страница вычислила сама. Если у вас там другой цвет, выберите его и нажмите на клетку.</p>
     <p id="msg" role="status"></p>
     <div class="row"><button id="go" class="main">Следующая сторона</button><button id="undo">Отменить</button><button id="mids">Цвета центров</button><button id="clear">Очистить</button><button id="close">Закрыть</button></div>
   </div>
@@ -136,7 +153,8 @@ const quad = (c, a, b) => [add(c, a, b), add(c, a, mul(b, -1)), add(c, mul(a, -1
 const axes = n => { const a = n[1] ? [1, 0, 0] : [0, 1, 0]; return [a, C.cross(n, a)]; };
 const LIGHT = n => n[1] ? 0 : n[2] ? .06 : .16;
 
-function draw(state, m, angle) {
+// marks: номера наклеек, которые надо выделить, остальные приглушаются
+function draw(state, m, angle, marks) {
   const n = m === undefined ? [0, 1, 0] : C.NORMALS[C.FACES[Math.floor(m / 3)]];
   const lift = m === undefined ? [0, 0, 0] : mul(n, .2);
   const slab = (moving) => {
@@ -156,6 +174,7 @@ function draw(state, m, angle) {
       if ((C.dot(s.pos, n) === 1) !== moving || C.dot(face(s.n), EYE) <= 0) return;
       const [a, b] = axes(s.n), pts = quad(add(s.pos, mul(s.n, .5)), mul(a, .36), mul(b, .36)).map(spin), col = HEX[color(look, state[i])];
       out += poly(pts, `fill="${col}" stroke="${col}" stroke-width=".13" stroke-linejoin="round"`);
+      if (marks && !marks.includes(i)) out += poly(pts, 'fill="#14120a" stroke="#14120a" stroke-width=".13" stroke-linejoin="round" opacity=".62"');
       if (LIGHT(s.n)) out += poly(pts, `fill="#000" stroke="#000" stroke-width=".13" stroke-linejoin="round" opacity="${LIGHT(s.n)}"`);
     });
     return out;
@@ -181,7 +200,7 @@ function arrow(m, n, lift) {
 // --- Состояние ---
 let start = EXAMPLE, example = true, states = [start], moves = null, step = 0, editing = false;
 let look = USUAL, scheme = USUAL; // раскладка решаемого кубика и кубика на экране ввода
-let faces = BLANK, side = -1, paint = 'U', bad = [], past = [], msg = '';
+let faces = BLANK, side = -1, paint = 'U', past = [], msg = '', fix = null;
 let anim = 0, playing = false;
 
 const save = () => ({ start, example, step, editing, faces, side, paint, look, scheme });
@@ -215,8 +234,8 @@ function load(s, at = 0) {
 // --- Показ ---
 const many = (n, a, b, c) => n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? a : n % 10 > 1 && n % 10 < 5 && (n % 100 < 12 || n % 100 > 14) ? b : c);
 function show() {
-  $('play').hidden = editing; $('edit').hidden = !editing; $('scheme').hidden = editing;
-  if (editing) return showEdit();
+  $('play').hidden = editing; $('edit').hidden = !editing || !!fix; $('repair').hidden = !editing || !fix; $('scheme').hidden = editing;
+  if (editing) return fix ? showRepair() : showEdit();
   const end = moves && step === moves.length, m = moves?.[step];
   $('title').textContent = end ? 'Кубик собран' : 'Крутите по стрелке';
   $('cube').innerHTML = draw(states[step] || start, m, 0);
@@ -285,10 +304,40 @@ addEventListener('keydown', e => {
 
 // --- Ввод ---
 const letter = c => C.FACES[scheme.indexOf(c)]; // цвет -> сторона с таким центром
-const used = f => faces.split(f).length - 1;
-const full = f => !faces.slice(C.FACES.indexOf(f) * 9, C.FACES.indexOf(f) * 9 + 9).includes('.');
+// faces: что закрасил человек; known: то же вместе с вычисленными наклейками
+let known = faces, faults = [];
+const think = () => { const d = C.deduce(faces); known = d.state; faults = d.bad; };
+const used = f => known.split(f).length - 1;
+const full = f => !known.slice(C.FACES.indexOf(f) * 9, C.FACES.indexOf(f) * 9 + 9).includes('.');
 const remember = () => past.push([faces, scheme]);
+function complain() {
+  if (!faults.length) return '';
+  const { type, at } = faults[0], piece = type === 'twice' ? at.slice(at.length / 2) : at;
+  const names = piece.map(i => faces[i]).filter(c => c !== '.').map(c => NAME[color(scheme, c)]).join(' + ');
+  const kind = piece.length === 3 ? 'Уголок' : 'Ребро', where = [...new Set(at.map(i => C.FACES[Math.floor(i / 9)]))].map(f => NAME[color(scheme, f)]).join(', ');
+  return `${kind} «${names}» ${type === 'none' ? 'не существует' : kind === 'Ребро' ? 'введено дважды' : 'введён дважды'}. Проверьте наклейки со знаком «!» на сторонах: ${where}.${type === 'none' ? ' Если они верные, проверьте цвета центров.' : ''}`;
+}
+function showRepair() {
+  const flags = C.read(known).wrong || {}, list = [flags.flip && 'перевёрнуто ребро', flags.twist && 'повёрнут уголок', flags.parity && 'две детали стоят не на своих местах'].filter(Boolean);
+  $('why').textContent = `Цвета сходятся, но поворотами такой кубик не собрать: ${list.join(', ')}. Так бывает, когда его разбирали. Какая именно деталь стоит не так, по цветам узнать нельзя, но это и не нужно: достаточно поправить ${fix.steps.length > 1 ? 'те, что на рисунках' : 'то, что на рисунке'}. ${hold(scheme)}.`;
+  const say = {
+    flip: 'Выньте это ребро, переверните и вставьте на то же место',
+    swap: 'Выньте эти два ребра и поменяйте их местами, как на рисунке «стало»',
+    swapflip: 'Выньте эти два ребра и поменяйте местами. Вставьте точно как на рисунке «стало»',
+    cw: 'Проверните этот уголок на месте по часовой стрелке', ccw: 'Проверните этот уголок на месте против часовой стрелки'
+  };
+  const was = look;
+  look = scheme;
+  $('fixes').innerHTML = fix.steps.map(x => `<li><p>${say[x.type]}</p><div>${[['before', 'было'], ['after', 'стало']].map(([k, t]) =>
+    `<figure><svg viewBox="-2.75 -2.75 5.5 5.5" role="img" aria-label="${t}">${draw(x[k], undefined, 0, x.marks)}</svg>${t}</figure>`).join('')}</div></li>`).join('');
+  look = was;
+  const edge = fix.steps.some(x => !/cw/.test(x.type)), corner = fix.steps.some(x => /cw/.test(x.type));
+  $('tip').textContent = (edge ? 'Чтобы вынуть ребро, поверните верхний слой на 45° и подденьте ребро вверх. Потом верните слой точно на место. ' : '') +
+    (corner ? 'Уголок обычно проворачивается пальцами, если крепко взяться за него. ' : '') + 'Если вы могли ошибиться при вводе, сначала проверьте цвета.';
+}
 function showEdit() {
+  think();
+  const bad = faults.flatMap(x => x.at);
   const mids = side < 0, hue = f => HEX[color(scheme, f)], word = f => NAME[color(scheme, f)];
   $('head').textContent = mids ? 'Сверьте центры' : 'Закрасьте как у вас';
   $('mid').hidden = !mids;
@@ -302,27 +351,28 @@ function showEdit() {
     const all = d => Object.fromEntries([...C.FACES].map(k => [k, d[color(scheme, k)]]));
     $('hold').textContent = text(all(NAME), all(WITH));
     $('top').innerHTML = `<i style="--c:${hue(top)}"></i>сверху ${word(top)} центр`;
-    $('face').innerHTML = [...faces.slice(base, base + 9)].map((c, i) => {
-      const wrong = bad.includes(base + i);
+    $('face').innerHTML = [...known.slice(base, base + 9)].map((c, i) => {
+      const wrong = bad.includes(base + i) && c !== '.', auto = c !== faces[base + i];
       return i === 4 ? `<button data-mid style="--c:${hue(c)}" aria-label="Центр: ${word(c)}. Изменить цвета центров"></button>`
-        : `<button data-i="${base + i}" style="--c:${hue(c)}" class="${wrong ? 'bad' : ''}" aria-label="Ряд ${Math.floor(i / 3) + 1}, место ${i % 3 + 1}: ${word(c) || 'пусто'}">${wrong ? '!' : ''}</button>`;
+        : `<button data-i="${base + i}" style="--c:${hue(c)}" class="${wrong ? 'bad' : auto ? 'auto' : ''}" aria-label="Ряд ${Math.floor(i / 3) + 1}, место ${i % 3 + 1}: ${word(c) || 'пусто'}${auto ? ', вычислено' : ''}">${wrong ? '!' : ''}</button>`;
     }).join('');
   }
   $('pal').innerHTML = [...'URFDLB'].map(c => {
-    const left = 9 - used(letter(c));
+    const left = Math.max(0, 9 - used(letter(c)));
     return `<button data-c="${c}" style="--c:${HEX[c]}" aria-pressed="${c === paint}" aria-label="${NAME[c]}${mids ? '' : ', осталось ' + left}">${mids ? '' : left}</button>`;
   }).join('');
   const spot = { U: '1/2', L: '2/1', F: '2/2', R: '2/3', B: '2/4', D: '3/2' };
   $('net').innerHTML = SIDES.map(([k], i) => {
     const b = C.FACES.indexOf(k) * 9;
-    return `<button data-s="${i}" style="grid-area:${spot[k]}" aria-pressed="${i === side}" aria-label="${word(k)} центр${full(k) ? ', закрашена' : ''}">${[...faces.slice(b, b + 9)].map(c => `<i style="--c:${hue(c)}"></i>`).join('')}</button>`;
+    return `<button data-s="${i}" style="grid-area:${spot[k]}" aria-pressed="${i === side}" aria-label="${word(k)} центр${full(k) ? ', закрашена' : ''}">${[...known.slice(b, b + 9)].map(c => `<i style="--c:${hue(c)}"></i>`).join('')}</button>`;
   }).join('');
-  const ready = !faces.includes('.');
+  const ready = !known.includes('.');
+  $('auto-note').hidden = mids || known === faces;
   $('go').textContent = ready ? 'Решить' : mids ? 'Центры верные' : 'Следующая сторона';
   $('undo').disabled = !past.length;
-  $('msg').textContent = msg;
+  $('msg').textContent = msg || complain();
 }
-const edit = on => { stop(); editing = on; msg = ''; bad = []; keep(); show(); scrollTo(0, 0); };
+const edit = on => { stop(); editing = on; msg = ''; fix = null; keep(); show(); scrollTo(0, 0); };
 $('own').onclick = () => edit(true);
 $('close').onclick = () => edit(false);
 const toMids = () => { side = -1; msg = ''; keep(); showEdit(); };
@@ -335,7 +385,7 @@ $('mid').onclick = e => {
   const swap = { [f]: g, [g]: f }, was = color(scheme, f);
   scheme = [...scheme].map(c => c === paint ? was : c === was ? paint : c).join('');
   faces = [...faces].map((c, i) => i % 9 === 4 ? c : swap[c] || c).join('');
-  msg = ''; bad = []; keep(); showEdit();
+  msg = ''; keep(); showEdit();
   $('mid').querySelector(`[data-f="${f}"]`).focus({ preventScroll: true });
 };
 $('face').onclick = e => {
@@ -343,31 +393,37 @@ $('face').onclick = e => {
   const i = e.target.dataset.i;
   if (i === undefined) return;
   const f = letter(paint), c = faces[i] === f ? '.' : f;
-  if (c !== '.' && used(c) >= 9) { msg = `Все 9 наклеек уже ${{ U: 'белые', R: 'красные', F: 'зелёные', D: 'жёлтые', L: 'оранжевые', B: 'синие' }[paint]}: одна из них лишняя.`; return showEdit(); }
+  if (c !== '.' && faces.split(c).length > 9) { msg = `Все 9 наклеек уже ${{ U: 'белые', R: 'красные', F: 'зелёные', D: 'жёлтые', L: 'оранжевые', B: 'синие' }[paint]}: одна из них лишняя.`; return showEdit(); }
   remember();
   faces = faces.slice(0, +i) + c + faces.slice(+i + 1);
-  msg = ''; bad = []; keep(); showEdit();
+  msg = ''; keep(); showEdit();
   $('face').querySelector(`[data-i="${i}"]`).focus({ preventScroll: true });
 };
 $('pal').onclick = e => { if (e.target.dataset.c) { paint = e.target.dataset.c; keep(); showEdit(); $('pal').querySelector('[aria-pressed=true]').focus({ preventScroll: true }); } };
 $('net').onclick = e => { const b = e.target.closest('button'); if (b) { side = +b.dataset.s; keep(); showEdit(); } };
-$('undo').onclick = () => { if (past.length) [faces, scheme] = past.pop(); msg = ''; bad = []; keep(); showEdit(); };
-$('clear').onclick = () => { remember(); faces = BLANK; side = 0; msg = ''; bad = []; keep(); showEdit(); };
+$('undo').onclick = () => { if (past.length) [faces, scheme] = past.pop(); msg = ''; keep(); showEdit(); };
+$('clear').onclick = () => { remember(); faces = BLANK; side = 0; msg = ''; keep(); showEdit(); };
 $('go').onclick = () => {
-  if (faces.includes('.')) {
+  think();
+  if (known.includes('.')) {
     if (side >= 0 && !full(SIDES[side][0])) msg = 'На этой стороне ещё есть серые клетки.';
     else { msg = ''; for (let k = 1; k < 7; k++) if (!full(SIDES[(side + k) % 6][0])) { side = (side + k) % 6; break; } }
     keep(); return showEdit();
   }
-  const r = C.read(faces);
-  if (r.error) {
-    msg = C.ERRORS[r.error]; bad = r.bad;
-    if (bad.length && !bad.some(i => Math.floor(i / 9) === C.FACES.indexOf(SIDES[side]?.[0]))) side = SIDES.findIndex(s => s[0] === C.FACES[Math.floor(bad[0] / 9)]);
+  if (faults.length) {
+    const sides = faults[0].at.map(i => C.FACES[Math.floor(i / 9)]);
+    if (!sides.includes(SIDES[side]?.[0])) side = SIDES.findIndex(x => x[0] === sides[0]);
     return showEdit();
   }
-  editing = false; example = false; look = scheme;
-  load(faces); scrollTo(0, 0);
+  if (C.read(known).error) { fix = C.repair(known); show(); return scrollTo(0, 0); }
+  begin(known);
 };
+$('recheck').onclick = () => { fix = null; side = 0; keep(); show(); scrollTo(0, 0); };
+$('fixed').onclick = () => { remember(); faces = fix.state; fix = null; begin(faces); };
+function begin(s) {
+  editing = false; example = false; look = scheme;
+  load(s); scrollTo(0, 0);
+}
 
 // --- Запуск ---
 const boot = d => {

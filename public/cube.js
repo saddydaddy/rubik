@@ -78,10 +78,71 @@
     const [cp, co] = scan(CORNERS, CN), [ep, eo] = scan(EDGES, EN);
     if (bad.length) return { error: 'piece', bad: [...new Set(bad)] };
     const sum = a => a.reduce((x, y) => x + y, 0);
-    if (sum(co) % 3) return { error: 'twist', bad: [] };
-    if (sum(eo) % 2) return { error: 'flip', bad: [] };
-    if (parity(cp) !== parity(ep)) return { error: 'parity', bad: [] };
+    const wrong = { twist: sum(co) % 3 > 0, flip: sum(eo) % 2 > 0, parity: parity(cp) !== parity(ep) };
+    const error = ['twist', 'flip', 'parity'].find(k => wrong[k]);
+    if (error) return { error, bad: [], wrong };
     return { cp, co, ep, eo };
+  }
+
+  // Дополняет частично закрашенный кубик ('.' = неизвестно) наклейками, которые однозначно следуют из остальных:
+  // каждая деталь существует ровно в одном экземпляре. Чётность не учитывается, потому что кубик могли разбирать.
+  // bad: детали, которых не бывает (type 'none') или которые введены дважды ('twice').
+  function deduce(s) {
+    const out = [...s], bad = [];
+    for (const [places, names] of [[CORNERS, CN], [EDGES, EN]]) {
+      const n = places[0].length, size = places.length;
+      const spins = names.map(t => Array.from({ length: n }, (_, r) => t.slice(r) + t.slice(0, r)));
+      const seen = places.map(pl => pl.map(i => s[i]));
+      const fits = seen.map(t => spins.map(list => list.filter(v => t.every((c, j) => c === '.' || c === v[j]))));
+      const wrong = new Set(), whole = new Map();
+      places.forEach((pl, i) => {
+        if (fits[i].every(f => !f.length)) { wrong.add(i); bad.push({ type: 'none', at: pl }); }
+        else if (!seen[i].includes('.')) {
+          const id = fits[i].findIndex(f => f.length);
+          if (whole.has(id)) { const k = whole.get(id); wrong.add(i).add(k); bad.push({ type: 'twice', at: [...places[k], ...pl] }); }
+          else whole.set(id, i);
+        }
+      });
+      // Можно ли расставить все детали, если на место i поставить деталь p
+      const possible = (i, p) => {
+        const owner = Array(size).fill(-1);
+        owner[p] = i;
+        const seat = (k, tried) => fits[k].some((f, q) => {
+          if (!f.length || q === p || tried.has(q)) return false;
+          tried.add(q);
+          if (owner[q] >= 0 && !seat(owner[q], tried)) return false;
+          owner[q] = k;
+          return true;
+        });
+        return places.every((_, k) => k === i || seat(k, new Set()));
+      };
+      places.forEach((pl, i) => {
+        if (wrong.has(i) || !seen[i].includes('.')) return;
+        const views = fits[i].flatMap((f, p) => f.length && (wrong.size || possible(i, p)) ? f : []);
+        pl.forEach((at, j) => { if (views.length && views.every(v => v[j] === views[0][j])) out[at] = views[0][j]; });
+      });
+    }
+    return { state: out.join(''), bad };
+  }
+
+  // Как починить кубик, который собрали из деталей неправильно. Какая именно деталь стоит не так, определить нельзя,
+  // но исправить можно любую, поэтому берутся те, что видны на рисунке. Каждый шаг: { type, marks, before, after }
+  function repair(s) {
+    const steps = [], [uf, uc, ur] = [EDGES[1], CORNERS[0], EDGES[0]];
+    const swap = (t, pairs) => { const a = [...t]; pairs.forEach(([x, y]) => { a[x] = t[y]; a[y] = t[x]; }); return a.join(''); };
+    const add = (type, marks, after) => { steps.push({ type, marks, before: s, after }); s = after; };
+    const flags = () => { const r = read(s); return r.wrong || {}; };
+    const { twist, flip, parity: odd } = flags();
+    if (odd) {
+      const t = swap(s, [[uf[0], ur[0]], [uf[1], ur[1]]]);
+      add(flip ? 'swapflip' : 'swap', [...uf, ...ur], flip ? swap(t, [uf]) : t);
+    } else if (flip) add('flip', uf, swap(s, [uf]));
+    if (twist) {
+      const spin = k => { const a = [...s]; uc.forEach((x, i) => { a[uc[(i + k) % 3]] = s[x]; }); return a.join(''); };
+      const right = !read(spin(1)).error;
+      add(right ? 'cw' : 'ccw', uc, spin(right ? 1 : 2));
+    }
+    return { steps, state: s };
   }
 
   const BASE = MOVES.map((_, m) => read(move(SOLVED, m)));
@@ -245,7 +306,7 @@
     parity: 'Из такой позиции кубик не собрать: две детали поменяны местами. Проверьте цвета. Если всё верно, кубик разбирали.'
   };
 
-  const api = { FACES, NORMALS, SOLVED, MOVES, STICKERS, ERRORS, dot, cross, turn, move, parse, read, solve, scramble, describe };
+  const api = { FACES, NORMALS, SOLVED, MOVES, STICKERS, ERRORS, dot, cross, turn, move, parse, read, deduce, repair, solve, scramble, describe };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else {
     root.Cube = api;
